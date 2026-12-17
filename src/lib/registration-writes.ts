@@ -1,4 +1,5 @@
 import { getConfig } from "./config";
+import { fusionAuthError } from "./fusionauth";
 import type { RegistrationOperation } from "./registration-jobs";
 
 export async function writeRegistration(input: {
@@ -27,7 +28,7 @@ export async function writeRegistration(input: {
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(20_000),
   });
-  if (!response.ok) throw new Error(`FusionAuth registration request failed: ${response.status}`);
+  if (!response.ok) throw await fusionAuthError(response, "FusionAuth registration request failed");
 }
 
 export async function writeRemoteAudit(input: {
@@ -54,7 +55,7 @@ export async function writeRemoteAudit(input: {
       } }),
       signal: AbortSignal.timeout(20_000),
     });
-    return response.ok ? null : `FusionAuth audit request failed: ${response.status}`;
+    return response.ok ? null : (await fusionAuthError(response, "FusionAuth audit request failed")).message;
   } catch {
     return "FusionAuth audit request could not be completed";
   }

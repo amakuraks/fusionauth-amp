@@ -149,7 +149,7 @@ Add paginated user lists, direct roles, user registrations, retained login recor
 
 ### Stage 3 — Durable bulk registration changes
 
-**Status:** Implemented. Type checking, production build, PostgreSQL migration, and an isolated worker smoke test passed. Integration testing with disposable users on the target FusionAuth instance is required before production writes.
+**Status:** Implemented. Type checking, production build, and PostgreSQL migration passed. On 2026-12-17, `npm run test:stage3` passed against the local `fa_management_test` database and a mock FusionAuth server, covering tenant validation, a registration-only operator, register/update/unregister writes, retry of failed items, operator revocation, and local and remote audit records. No writes reached the target FusionAuth instance. Integration testing with disposable users on the target instance is required before production writes.
 
 Add PostgreSQL, worker, in-page confirmation, internal validation snapshots, per-item audit records, bulk register/update/unregister, result downloads, and safe retries.
 
@@ -171,7 +171,7 @@ Test with a disposable multi-tenant FusionAuth instance, including unregistered 
 
 ## 9. Current implementation and deployment inputs
 
-The repository implements Stage 1, the Stage 2 read-only pages, and the Stage 3 registration-job code with Next.js 16.5.2, `jose`, and PostgreSQL. The user verified operator login, tenant listing, and application listing. Read-only API checks passed for user search, cursor pagination, user detail, login reports, login records, and inactive applications. The Stage 2 UI awaits user review. Stage 3 requires integration testing with disposable users before production writes. Stages 4–5 remain planned.
+The repository implements Stage 1, the Stage 2 read-only pages, and the Stage 3 registration-job code with Next.js 16.5.2, `jose`, and PostgreSQL. The user verified operator login, tenant listing, and application listing. Read-only API checks passed for user search, cursor pagination, user detail, login reports, login records, and inactive applications. The Stage 2 UI awaits user review. The Stage 3 smoke test passed against a mock FusionAuth server on 2026-12-17; Stage 3 still requires integration testing with disposable users on the target instance before production writes. Stages 4–5 remain planned.
 
 The instance URL, operator tenant ID, management application ID and client secret, global API key, session secret, and PostgreSQL URL belong in environment variables. Do not commit secrets. Stage 3 requires registration methods on the API key. The target uses Elasticsearch for user search; its FusionAuth version has not yet been supplied.
 

@@ -25,6 +25,22 @@ export type LoginRecord = {
   userId: string;
 };
 
+/** Builds an error carrying FusionAuth's own error codes and messages, never the raw body. */
+export async function fusionAuthError(response: Response, label = "FusionAuth request failed"): Promise<Error> {
+  let detail = "";
+  try {
+    const body = (await response.json()) as {
+      generalErrors?: { code?: string; message?: string }[];
+      fieldErrors?: Record<string, { code?: string; message?: string }[]>;
+    };
+    const errors = [...(body.generalErrors ?? []), ...Object.values(body.fieldErrors ?? {}).flat()];
+    detail = errors.map((error) => [error.code, error.message].filter(Boolean).join(" ")).join("; ").slice(0, 500);
+  } catch {
+    // FusionAuth sends no JSON body for some statuses, such as 401.
+  }
+  return new Error(`${label}: ${response.status}${detail ? ` ${detail}` : ""}`);
+}
+
 async function apiGet<T>(path: string, tenantId?: string): Promise<T> {
   const config = getConfig();
   const url = new URL(path, config.fusionAuthUrl);
@@ -35,7 +51,7 @@ async function apiGet<T>(path: string, tenantId?: string): Promise<T> {
     },
     cache: "no-store",
   });
-  if (!response.ok) throw new Error(`FusionAuth request failed: ${response.status}`);
+  if (!response.ok) throw await fusionAuthError(response);
   return (await response.json()) as T;
 }
 
@@ -71,7 +87,7 @@ export async function getUser(userId: string, tenantId = getConfig().operatorTen
     cache: "no-store",
   });
   if (response.status === 404) return null;
-  if (!response.ok) throw new Error(`FusionAuth request failed: ${response.status}`);
+  if (!response.ok) throw await fusionAuthError(response);
   const data = (await response.json()) as { user: User };
   return data.user.tenantId === tenantId ? data.user : null;
 }

@@ -50,7 +50,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const result: BulkUserPage = { rows: page.users.map((user) => bulkUserRow(user, applicationId)),
       total: page.total, nextResults: page.users.length === 25 ? page.nextResults : undefined };
     return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
-  } catch {
-    return NextResponse.json({ error: "Could not load tenant users" }, { status: 502 });
+  } catch (error) {
+    console.error("Bulk user search failed", error);
+    // FusionAuth error codes and messages are safe to show operators; other errors stay generic.
+    const message = error instanceof Error && error.message.startsWith("FusionAuth") ? error.message : "Could not load tenant users";
+    return NextResponse.json({ error: message }, { status: 502 });
   }
 }
