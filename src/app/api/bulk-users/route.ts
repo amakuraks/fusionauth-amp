@@ -18,19 +18,20 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const role = params.get("role")?.trim() || undefined;
   const identity = params.get("q")?.trim().slice(0, 100) || undefined;
   const cursor = params.get("cursor") || undefined;
-  if (!uuid.test(tenantId) || !uuid.test(applicationId) || !["all", "registered", "unregistered"].includes(status) ||
-    (cursor && cursor.length > 4096) || (status === "unregistered" && role)) {
+  // Without an application the table lists every tenant user, so only "all" applies and there are no roles.
+  if (!uuid.test(tenantId) || (applicationId && !uuid.test(applicationId)) || !["all", "registered", "unregistered"].includes(status) ||
+    (!applicationId && (status !== "all" || role)) || (cursor && cursor.length > 4096) || (status === "unregistered" && role)) {
     return NextResponse.json({ error: "Invalid filter" }, { status: 400 });
   }
   try {
     const tenants = await listTenants();
     if (!tenants.some((tenant) => tenant.id === tenantId)) return NextResponse.json({ error: "Tenant not found" }, { status: 404 });
-    const application = (await listAllApplications(tenantId)).find((item) => item.id === applicationId);
-    if (!application) return NextResponse.json({ error: "Application not found" }, { status: 404 });
-    if (role && !application.roles?.some((item) => item.name === role)) {
+    const application = applicationId ? (await listAllApplications(tenantId)).find((item) => item.id === applicationId) : undefined;
+    if (applicationId && !application) return NextResponse.json({ error: "Application not found" }, { status: 404 });
+    if (role && !application?.roles?.some((item) => item.name === role)) {
       return NextResponse.json({ error: "Role not found" }, { status: 400 });
     }
-    const filters = { tenantId, applicationId, registrationStatus: status as RegistrationStatus, role, identity };
+    const filters = { tenantId, applicationId: applicationId || undefined, registrationStatus: status as RegistrationStatus, role, identity };
     if (params.get("selection") === "all") {
       const rows = new Map<string, BulkUserRow>();
       let nextResults: string | undefined;

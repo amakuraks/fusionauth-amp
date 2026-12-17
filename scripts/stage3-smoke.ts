@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { getPool } from "../src/lib/database";
-import { confirmPreview, createPreview, getJob, getPreview, retryFailedItems } from "../src/lib/registration-jobs";
+import { confirmPreview, createPreview, getJob, getPreview, retryFailedItems } from "../src/lib/jobs";
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error("DATABASE_URL is required");

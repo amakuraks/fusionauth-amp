@@ -1,6 +1,6 @@
 # FusionAuth Advanced Management Plane — Application Specification
 
-**Status:** Active. Stages 1–3 are implemented. Stage 3 register, role update, and unregister succeeded on the target instance; a live retry of failed items remains to be exercised.
+**Status:** Active. Stages 1–4 are implemented. Stage 3 register, role update, and unregister succeeded on the target instance; a live retry of failed items remains to be exercised. Stage 4 import, bulk deactivate, and bulk permanent delete succeeded on the target instance.
 
 This file is the single source of truth for product behavior, security rules, architecture, acceptance criteria, and delivery stages. The README contains setup instructions. Any change to scope or behavior must update this file with the implementation.
 
@@ -85,7 +85,7 @@ FusionAuth's native audit log records Admin UI actions but does not automaticall
 
 - Page through users in the selected tenant and select explicit user IDs for a bulk job.
 - Keep selection, filters, tenant, and target count visible through confirmation.
-- Show bulk deactivate, permanent delete, and import actions to registered operators when those features are implemented and the database is configured.
+- When job storage is configured, the user directory has the same selection controls as the application tables (page selection, select all matching up to 100, selection kept across pages and cleared when the search changes) and a "With selected" toolbar offering Deactivate and Permanently delete. An **Import users** button opens the Excel import screen.
 
 ## 5. Shared bulk workflow
 
@@ -107,19 +107,21 @@ Every mutation follows **select or upload → confirm → validate and queue →
 
 ### 5.2 User lifecycle jobs
 
-- **Bulk deactivate:** Soft-delete selected users using FusionAuth's bulk capability. Validate the confirmed target set using the API's dry-run result where applicable. Deactivation is reversible through FusionAuth.
-- **Bulk permanent delete:** Require confirmation that explicitly names the irreversible action and exact target count. Never infer permanent deletion from deactivate.
-- Exclude the current operator and configured protected management accounts from bulk deletion. Enforce this server-side.
+- **Bulk deactivate:** Soft-deletes the selected users. FusionAuth keeps their data, blocks sign-in, and can reactivate them. Users who are already inactive are skipped with a reason.
+- **Bulk permanent delete:** Hard-deletes the selected users. The confirmation dialog names the irreversible action and the exact target count, and the operator must type that count; the server rejects the job if the typed count does not match. Never infer permanent deletion from deactivate.
+- The signed-in operator's own account is always rejected as a target, at validation and again by the worker. Other operators are not protected: the user chose operator-only protection on 2026-12-17.
+- Validation checks every target in the tenant, then asks FusionAuth's Bulk Delete API for a dry run (`dryRun=true` in both the query and the body) over the ready targets. The job is blocked unless the dry run returns exactly those users. The worker then deactivates or deletes each user individually through `DELETE /api/user/{userId}`, so every target gets its own result, retry, and audit entry.
 - Execute against the exact user IDs shown in confirmation; a changing search result must not expand the target set.
 
 ## 6. Excel user import
 
 - Provide a downloadable, versioned `.xlsx` template. The initial columns are `email` (required), `firstName` and `lastName` (optional), and `roles` (optional, comma-separated names for the selected application). The operator chooses the destination tenant and optional application in the UI; workbook cells cannot choose them.
-- No password or API key column is accepted. New users are created without a spreadsheet password; account setup follows the tenant's configured FusionAuth workflow.
+- No password or API key column is accepted; a header containing a password column is rejected. Each new user gets a random password that is never stored or shown, and no set-password email is sent; users set their own password through FusionAuth's forgot-password flow. The user chose this on 2026-12-17. Tenant email verification settings still apply.
 - Before confirmation, validate file type and size, headers, duplicate rows, email format, required fields, roles, application/tenant association, and conflicts with existing users. Show row-numbered errors and exact create/skip counts.
 - Import is for **new users**. Existing-user rows are skipped with a conflict reason; they are not silently updated or registered. Use the registration workflow for existing users.
-- Process confirmed rows as a durable job with per-row outcomes and a downloadable result. Use FusionAuth's Import Users API only when its migration-oriented duplicate and batch semantics fit the operation; normal operational import may use create-user APIs with controlled batching.
-- If an application was selected, register each successfully created user to it with validated direct roles. If creation succeeds and registration fails, report a partial outcome with the created user ID for recovery.
+- Process confirmed rows as a durable job with per-row outcomes and a downloadable result. Each row is created with one FusionAuth call: `POST /api/user/registration` when an application is selected (user and registration together, so there is no created-but-unregistered state), otherwise `POST /api/user`. The Import Users API is not used.
+- Limits: one `.xlsx` file of at most 1 MB, at most 500 user rows, and a workbook that expands to at most 20 MB and 100 zip entries. The header row must be exactly `email, firstName, lastName, roles` on a sheet named `users`; the template also has an `about` sheet with the version. Any row error blocks the whole import; the operator fixes the file and uploads again. Validation snapshots expire after 15 minutes.
+- A created user is tagged with the job ID in `user.data.managementImportJobId`, so a retry recognises a user created by an earlier attempt instead of skipping it as a conflict.
 
 ## 7. Local data and integration boundaries
 
@@ -161,6 +163,8 @@ Add PostgreSQL, worker, in-page confirmation, internal validation snapshots, per
 
 ### Stage 4 — Import and user lifecycle
 
+**Status:** Implemented on 2026-12-17. Type checking and the production build pass. `npm run test:stage4` passed against the local `fa_management_test` database and a mock FusionAuth server. It covers workbook parsing, import validation, import with registration and retry, the own-account guard, the dry-run check, deactivate, permanent delete, and audit records. On 2026-12-17 the user ran an import, a bulk deactivate, and a bulk permanent delete successfully against the target instance. The first import failed because a Stage 3 worker was still running; restarting the worker after upgrading is required. The same work fixed a worker race in which a multi-item job could stay `running` after its last item finished.
+
 Add the XLSX template, row validation, confirmation and import job; bulk deactivate and permanent delete with exact-ID confirmation and server-side dry-run validation. FusionAuth API key permissions govern the available write operations.
 
 **Acceptance:** Operators can review exact targets and download row-level results. An unapproved or changed target set cannot execute.
@@ -173,9 +177,9 @@ Test with a disposable multi-tenant FusionAuth instance, including unregistered 
 
 ## 9. Current implementation and deployment inputs
 
-The repository implements Stage 1, the Stage 2 read-only pages, and the Stage 3 registration-job code with Next.js 16.5.2, `jose`, and PostgreSQL. The user verified operator login, tenant listing, and application listing. Read-only API checks passed for user search, cursor pagination, user detail, login reports, login records, and inactive applications. The Stage 2 UI awaits user review. The Stage 3 smoke test passed against a mock FusionAuth server on 2026-12-17; The user ran register, role update, and unregister successfully against the target instance on 2026-12-17; a live retry of failed items remains. Stages 4–5 remain planned.
+The repository implements Stages 1–4 with Next.js 16.5.2, `jose`, PostgreSQL, Tailwind CSS v4 with shadcn/ui, and `read-excel-file`/`write-excel-file` for workbooks. The user verified operator login, tenant listing, and application listing. Read-only API checks passed for user search, cursor pagination, user detail, login reports, login records, and inactive applications. The Stage 2 UI awaits user review. The Stage 3 smoke test passed against a mock FusionAuth server on 2026-12-17, and the user ran register, role update, and unregister successfully against the target instance the same day; a live retry of failed items remains. The Stage 4 smoke test passed against a mock FusionAuth server on 2026-12-17; the user ran import, deactivate, and permanent delete successfully against the target instance the same day. Stage 5 remains planned.
 
-The instance URL, operator tenant ID, management application ID and client secret, global API key, session secret, and PostgreSQL URL belong in environment variables. Do not commit secrets. Stage 3 requires registration methods on the API key. The target uses Elasticsearch for user search; its FusionAuth version has not yet been supplied.
+The instance URL, operator tenant ID, management application ID and client secret, global API key, session secret, and PostgreSQL URL belong in environment variables. Do not commit secrets. Stage 3 requires registration methods on the API key; Stage 4 also requires `POST /api/user`, `DELETE /api/user`, and `DELETE /api/user/bulk`. Run `npm run db:migrate` again after upgrading to Stage 4. The target uses Elasticsearch for user search; its FusionAuth version has not yet been supplied.
 
 ## 10. Integration references
 

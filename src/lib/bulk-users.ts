@@ -8,12 +8,13 @@ export type BulkUserRow = {
   active: boolean;
   registered: boolean;
   roles: string[];
+  registrations: number;
   lastLoginInstant?: number;
 };
 
 export type BulkUserPage = { rows: BulkUserRow[]; total: number; nextResults?: string };
 
-export function bulkUserRow(user: User, applicationId: string): BulkUserRow {
+export function bulkUserRow(user: User, applicationId?: string): BulkUserRow {
   const registration = user.registrations?.find((entry) => entry.applicationId === applicationId);
   return {
     id: user.id,
@@ -22,6 +23,7 @@ export function bulkUserRow(user: User, applicationId: string): BulkUserRow {
     active: user.active !== false,
     registered: Boolean(registration),
     roles: registration?.roles ?? [],
+    registrations: user.registrations?.length ?? 0,
     lastLoginInstant: registration?.lastLoginInstant,
   };
 }

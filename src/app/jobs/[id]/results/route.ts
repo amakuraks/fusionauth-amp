@@ -1,5 +1,5 @@
 import { getAccess } from "@/lib/auth";
-import { getJob } from "@/lib/registration-jobs";
+import { getJob } from "@/lib/jobs";
 
 export const runtime = "nodejs";
 
@@ -16,10 +16,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const found = await getJob((await params).id, access.operator.id);
   if (!found) return new Response("Not found", { status: 404 });
   const lines = [
-    ["user_id", "user", "status", "attempts", "result", "remote_audit_warning"].map(csv).join(","),
-    ...found.items.map((item) => [item.userId, item.label, item.status, item.attempts, item.result, item.remoteAuditError].map(csv).join(",")),
+    ["row", "user_id", "user", "status", "attempts", "result", "remote_audit_warning"].map(csv).join(","),
+    ...found.items.map((item) => [item.rowNumber, item.userId, item.label, item.status, item.attempts, item.result, item.remoteAuditError].map(csv).join(",")),
   ];
   return new Response(`\uFEFF${lines.join("\r\n")}\r\n`, {
-    headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="registration-job-${found.job.id}.csv"`, "Cache-Control": "no-store" },
+    headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${found.job.operation}-job-${found.job.id}.csv"`, "Cache-Control": "no-store" },
   });
 }

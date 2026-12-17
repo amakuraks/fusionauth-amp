@@ -8,7 +8,7 @@ The operator workspace authenticates staff with FusionAuth, switches tenants, sh
 - A FusionAuth instance reachable from this server
 - A dedicated FusionAuth application in an operator tenant, with OAuth Authorization Code enabled and PKCE required
 - A registration to the dedicated management application for each operator
-- A **global** FusionAuth API key with `GET` access to `/api/tenant`, `/api/application`, `/api/user`, `/api/user/search`, `/api/report/login`, and `/api/system/login-record/search`; Stage 3 also requires `POST`, `PATCH`, and `DELETE` access to `/api/user/registration`
+- A **global** FusionAuth API key with `GET` access to `/api/tenant`, `/api/application`, `/api/user`, `/api/user/search`, `/api/report/login`, and `/api/system/login-record/search`; Stage 3 also requires `POST`, `PATCH`, and `DELETE` access to `/api/user/registration`; Stage 4 also requires `POST` and `DELETE` on `/api/user` and `DELETE` on `/api/user/bulk`
 - PostgreSQL 14 or newer for registration jobs
 
 The one key must remain global to work across tenants. It is held only by the server. Keep the management plane private until its operator access has been exercised against your instance.
@@ -27,7 +27,8 @@ The one key must remain global to work across tenants. It is held only by the se
 |/api/system/audit-log| |✓| | | |
 |/api/system/login-record/search|✓| | | | |
 |/api/tenant|✓| | | | |
-|/api/user|✓| | | | |
+|/api/user|✓|✓| | |✓|
+|/api/user/bulk| | | | |✓|
 |/api/user/registration| |✓| |✓|✓|
 |/api/user/search|✓| | | | |
 
@@ -69,3 +70,14 @@ Open an application overview. Separate unregistered and registered tables show t
 
 The Stage 3 code was checked with a local PostgreSQL database and mock FusionAuth server. You can repeat this with `npm run test:stage3` against a **local disposable database whose name ends in `_test`** after running the migration there. Before enabling writes in your FusionAuth instance, verify its version and the registration and audit permissions, then exercise register, role update, unregister, and retry with disposable users in a dedicated tenant. No live writes have been performed by this development session.
 
+## Stage 4: import and user lifecycle
+
+1. Run `npm run db:migrate` again; it adds the Stage 4 columns and is safe to rerun. `npm run db:check` reports missing Stage 4 columns.
+2. Add `POST` and `DELETE` on `/api/user` and `DELETE` on `/api/user/bulk` to the API key. `DELETE /api/user/bulk` is only ever called as a dry run; deletes go through `DELETE /api/user/{userId}`.
+3. Restart the web app and the worker.
+
+**Deactivate and permanently delete:** On the Users page, select users and use **With selected**. Validation rejects the signed-in operator's own account, checks every target in the tenant, and requires FusionAuth's dry run to return exactly the selected users. Permanent delete asks the operator to type the number of selected users.
+
+**Import:** On the Users page, choose **Import users**, download the template, fill the `users` sheet, optionally choose an application, and validate. Every row is listed with its spreadsheet row number and outcome. Any error blocks the import; existing emails are skipped. New users get a random password nobody sees and no set-password email, so they sign in after using **Forgot password**. Tenant email verification settings still apply.
+
+`npm run test:stage4` repeats the mock-server check against a local `_test` database. Before using Stage 4 on real data, try import, deactivate, permanent delete, and retry with disposable users in a dedicated tenant.

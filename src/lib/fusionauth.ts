@@ -92,6 +92,36 @@ export async function getUser(userId: string, tenantId = getConfig().operatorTen
   return data.user.tenantId === tenantId ? data.user : null;
 }
 
+export async function getUserByEmail(email: string, tenantId: string): Promise<User & { data?: Record<string, unknown> } | null> {
+  const config = getConfig();
+  const url = new URL("/api/user", config.fusionAuthUrl);
+  url.searchParams.set("email", email);
+  const response = await fetch(url, {
+    headers: { Authorization: config.apiKey, "X-FusionAuth-TenantId": tenantId },
+    cache: "no-store",
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw await fusionAuthError(response);
+  const data = (await response.json()) as { user: User & { data?: Record<string, unknown> } };
+  return data.user.tenantId === tenantId ? data.user : null;
+}
+
+/** Asks FusionAuth which of these users a bulk delete would affect, without changing anything. */
+export async function bulkDeleteDryRun(input: { tenantId: string; userIds: string[]; hardDelete: boolean }): Promise<string[]> {
+  const config = getConfig();
+  // dryRun goes in the query too, so a server that ignores body parameters still never deletes.
+  const response = await fetch(new URL("/api/user/bulk?dryRun=true", config.fusionAuthUrl), {
+    method: "DELETE",
+    headers: { Authorization: config.apiKey, "X-FusionAuth-TenantId": input.tenantId, "Content-Type": "application/json" },
+    body: JSON.stringify({ userIds: input.userIds, dryRun: true, hardDelete: input.hardDelete }),
+    cache: "no-store",
+  });
+  if (!response.ok) throw await fusionAuthError(response);
+  const data = (await response.json()) as { dryRun?: boolean; userIds?: string[] };
+  if (data.dryRun !== true) throw new Error("FusionAuth did not confirm a dry run");
+  return data.userIds ?? [];
+}
+
 export async function searchUsers(options: {
   tenantId: string;
   applicationId?: string;

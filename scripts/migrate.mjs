@@ -17,7 +17,7 @@ try {
     await client.query(sql);
   }
   await client.query('COMMIT');
-  console.log('Stage 3 database schema is ready');
+  console.log('Database schema is ready');
 } catch (error) {
   await client.query('ROLLBACK').catch(() => {});
   throw error;

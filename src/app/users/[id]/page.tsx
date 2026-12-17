@@ -5,7 +5,7 @@ import { EmptyState, LoginMetric, PageHeader, Pagination, SectionCard, StatusBad
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getLoginReport, getUser, listAllApplications, searchLoginRecords } from "@/lib/fusionauth";
-import { listUserAudit } from "@/lib/registration-jobs";
+import { listUserAudit, operationLabels, type JobOperation } from "@/lib/jobs";
 import { loadWorkspace } from "@/lib/workspace";
 import { dateTime, selectedDays, userLabel } from "@/lib/view";
 
@@ -82,8 +82,10 @@ export default async function UserPage({ params, searchParams }: Props) {
           <TableBody>{audit.map((event) => <TableRow key={event.id}>
             <TableCell>{dateTime(event.createdAt.getTime())}</TableCell>
             <TableCell>{event.actorEmail}</TableCell>
-            <TableCell className="whitespace-normal">{event.action} · {applicationNames.get(event.applicationId ?? "") ?? event.applicationId}
-              <div className="text-xs text-muted-foreground">{event.beforeRoles?.join(", ") || "No roles"} → {event.afterRoles?.join(", ") || "No roles"}</div></TableCell>
+            <TableCell className="whitespace-normal">{operationLabels[event.action as JobOperation] ?? event.action}
+              {event.applicationId && <> · {applicationNames.get(event.applicationId) ?? event.applicationId}</>}
+              {["register", "update", "unregister"].includes(event.action) && <div className="text-xs text-muted-foreground">
+                {event.beforeRoles?.join(", ") || "No roles"} → {event.afterRoles?.join(", ") || "No roles"}</div>}</TableCell>
             <TableCell className="min-w-48 whitespace-normal">{event.outcome}<div className="text-xs text-muted-foreground">{event.detail}</div></TableCell>
           </TableRow>)}</TableBody>
         </Table> : <EmptyState>No management plane changes recorded for this user.</EmptyState>}

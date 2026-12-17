@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { BulkRegistrationTable } from "@/components/bulk-registration-table";
+import { BulkRegistrationTable } from "@/components/bulk-user-table";
 import { ManagementShell } from "@/components/management-shell";
 import { CountCard, ErrorAlert, LoginMetric, PageHeader } from "@/components/page";
 import { bulkUserRow } from "@/lib/bulk-users";
@@ -45,8 +45,8 @@ export default async function ApplicationPage({ params, searchParams }: Props) {
     <LoginMetric total={login.report.total} days={days} start={dateTime(login.start.getTime())} end={dateTime(login.end.getTime())}
       hidden={{ tenant: tenant.id }} />
     {query.error && <ErrorAlert className="mb-6">{query.error}</ErrorAlert>}
-    <BulkRegistrationTable tenantId={tenant.id} tenantName={tenant.name} applicationId={applicationId} applicationName={application.name}
-      roles={application.roles?.map((item) => item.name).sort() ?? []}
+    <BulkRegistrationTable tenantId={tenant.id} tenantName={tenant.name}
+      application={{ id: applicationId, name: application.name, roles: application.roles?.map((item) => item.name).sort() ?? [] }}
       initialUnregisteredPage={toPage(unregisteredUsers)} initialRegisteredPage={toPage(registeredUsers)}
       canManage={Boolean(process.env.DATABASE_URL)} />
   </ManagementShell>;
