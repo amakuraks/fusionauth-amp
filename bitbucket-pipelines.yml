@@ -1,0 +1,84 @@
+# Bitbucket Pipelines for famp-fs, aligned with sysreport-be.
+#
+# Every branch: type check, production build, and the Stage 3–5 smoke tests against a throwaway PostgreSQL
+# service and the scripts' built-in mock FusionAuth server. No real FusionAuth instance or secret is used.
+# main: after the tests pass, builds the Docker image (Dockerfile in this folder) and pushes it to our registry.
+# Tags v*: after the tests pass, also pushes the image under the tag name, e.g. v1.0.0.
+#
+# Variables, set in Bitbucket under Repository settings > Pipelines > Repository variables
+# (DOCKER_REGISTRY, DOCKER_USERNAME and DOCKER_PASSWORD may instead be workspace variables shared with sysreport-be;
+# DOCKER_REPOSITORY differs per repo, so keep it a repository variable):
+#   DOCKER_REGISTRY    registry host, e.g. registry.mybati.co.id (no https://, no path)
+#   DOCKER_REPOSITORY  image path inside the registry, e.g. famp/famp-fs
+#   DOCKER_USERNAME    registry login user
+#   DOCKER_PASSWORD    registry login password or token; tick "Secured" so it is masked in logs
+#
+# Each main build pushes two tags:
+#   <build number>-<short commit>   fixed, to deploy or roll back to an exact build, e.g. 42-caa8349
+#   latest                          moves with every main build
+#
+# Deployment is not automated: follow docs/runbook.md (migrate, preflight, then replace web and worker).
+
+definitions:
+  caches:
+    npm: ~/.npm
+  services:
+    docker:
+      memory: 3072          # the Next.js build runs inside the Docker service; the 1 GB default is too small
+    postgres:
+      image: postgres:17-alpine
+      variables:
+        POSTGRES_DB: fa_management_test   # the smoke tests only run against a database whose name ends in _test
+        POSTGRES_USER: famp
+        POSTGRES_PASSWORD: famp-ci-only
+  steps:
+    - step: &test
+        name: Type check, build, smoke tests
+        image: node:22-bookworm-slim
+        size: 2x
+        caches:
+          - npm
+        services:
+          - postgres
+        script:
+          - export DATABASE_URL=postgresql://famp:famp-ci-only@localhost:5432/fa_management_test
+          - export NEXT_TELEMETRY_DISABLED=1
+          - npm ci --no-audit --no-fund
+          - npm run typecheck
+          - npm run build
+          - npm run db:migrate
+          - npm run db:check
+          - npm run test:stage3
+          - npm run test:stage4
+          - npm run test:stage5
+    - step: &image
+        name: Build and push Docker image
+        image: atlassian/default-image:4
+        size: 2x            # 8 GB for the step, so the Docker service can have 3 GB
+        services:
+          - docker
+        caches:
+          - docker          # reuses image layers, e.g. the npm dependency layer, between builds
+        script:
+          # stop early with a clear message when a variable is missing
+          - for v in DOCKER_REGISTRY DOCKER_REPOSITORY DOCKER_USERNAME DOCKER_PASSWORD; do [ -n "${!v}" ] || { echo "Pipeline variable $v is not set"; exit 1; }; done
+          - export IMAGE="$DOCKER_REGISTRY/$DOCKER_REPOSITORY"
+          # a v* tag build pushes only that tag; a main build pushes <build number>-<short commit> and latest
+          - if [ -n "$BITBUCKET_TAG" ]; then export TAGS="$BITBUCKET_TAG"; else export TAGS="$BITBUCKET_BUILD_NUMBER-${BITBUCKET_COMMIT:0:7} latest"; fi
+          # --password-stdin: the password never appears on a command line or in the log
+          - echo "$DOCKER_PASSWORD" | docker login "$DOCKER_REGISTRY" --username "$DOCKER_USERNAME" --password-stdin
+          - docker build --pull $(for t in $TAGS; do printf -- '--tag %s:%s ' "$IMAGE" "$t"; done) .
+          - for t in $TAGS; do docker push "$IMAGE:$t"; done
+          - echo "Pushed $IMAGE with tags $TAGS"
+
+pipelines:
+  default:
+    - step: *test
+  branches:
+    main:
+      - step: *test
+      - step: *image
+  tags:
+    'v*':
+      - step: *test
+      - step: *image
