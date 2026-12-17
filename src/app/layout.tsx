@@ -1,5 +1,11 @@
 import type { Metadata } from "next";
-import "./style.css";
+import { Inter, JetBrains_Mono } from "next/font/google";
+import { cn } from "@/lib/utils";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import "./globals.css";
+
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
+const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains-mono" });
 
 export const metadata: Metadata = {
   title: "FusionAuth Management",
@@ -7,5 +13,7 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en"><body>{children}</body></html>;
+  return <html lang="en" className={cn("font-sans", inter.variable, jetbrainsMono.variable)}>
+    <body><TooltipProvider>{children}</TooltipProvider></body>
+  </html>;
 }

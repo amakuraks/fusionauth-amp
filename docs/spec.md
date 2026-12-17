@@ -1,6 +1,6 @@
 # FusionAuth Advanced Management Plane — Application Specification
 
-**Status:** Active. Stages 1–3 are implemented; Stage 3 awaits live testing with disposable users and registration permissions on the global API key.
+**Status:** Active. Stages 1–3 are implemented. Stage 3 register, role update, and unregister succeeded on the target instance; a live retry of failed items remains to be exercised.
 
 This file is the single source of truth for product behavior, security rules, architecture, acceptance criteria, and delivery stages. The README contains setup instructions. Any change to scope or behavior must update this file with the implementation.
 
@@ -22,6 +22,7 @@ FusionAuth is the source of truth for tenants, applications, users, registration
 
 - One FusionAuth instance is configured per deployment. Operators cannot enter an arbitrary instance URL or API key in the browser.
 - Next.js, React, and TypeScript provide the UI and server-side API boundary. FusionAuth management requests run only on the server.
+- The UI uses Tailwind CSS v4 and shadcn/ui components (`src/components/ui`) with the tweakcn "Light Green" theme, Inter, and JetBrains Mono.
 - The Docker image runs the web server by default and supports a separate worker container from the same image. Web and worker receive secrets at runtime and share PostgreSQL; database migrations run as an explicit deployment step. Local environment files are excluded from the Docker build context.
 - Operator sign-in uses OpenID Connect Authorization Code with PKCE and a dedicated FusionAuth application. The server validates state, nonce, token signature, issuer, audience, and expiration.
 - PostgreSQL stores short-lived validation snapshots, jobs, job items, and audit events. Validation snapshots are internal records; operators do not visit a preview page. A separate worker processes durable jobs with bounded concurrency. PostgreSQL is not a second user directory.
@@ -53,7 +54,8 @@ FusionAuth is the source of truth for tenants, applications, users, registration
 - List all visible tenants in a plain select control directly below the app name in the sidebar, without an enclosing card. Choosing a tenant opens that tenant's overview. Validate a tenant ID from the URL against the tenant list before using it.
 - Detail-page breadcrumbs include a Back control to the parent view. A user opened from an application returns to that application; otherwise the user returns to the tenant user list.
 - All screens display the selected tenant. Application lists and later searches are scoped to its ID.
-- During dashboard navigation, show a loading overlay over the main content only; keep the sidebar and top bar visible. Remove it when the new page is ready, and respect reduced-motion preferences.
+- During dashboard navigation, show a loading overlay over the whole content column; keep the sidebar visible. There is no top bar. Remove the overlay when the new page is ready, and respect reduced-motion preferences.
+- The layout works on phones and tablets. Below 768px the sidebar becomes a drawer opened from a slim bar at the top of the content; on wider screens it can be collapsed. Headings, filters, metrics, and pagination stack on narrow screens, and wide tables scroll horizontally inside their card.
 - List active applications in the selected tenant with name, ID, and available direct role names.
 
 ### 4.2 Per-application view
@@ -149,7 +151,7 @@ Add paginated user lists, direct roles, user registrations, retained login recor
 
 ### Stage 3 — Durable bulk registration changes
 
-**Status:** Implemented. Type checking, production build, and PostgreSQL migration passed. On 2026-12-17, `npm run test:stage3` passed against the local `fa_management_test` database and a mock FusionAuth server, covering tenant validation, a registration-only operator, register/update/unregister writes, retry of failed items, operator revocation, and local and remote audit records. No writes reached the target FusionAuth instance. Integration testing with disposable users on the target instance is required before production writes.
+**Status:** Implemented. Type checking, production build, and PostgreSQL migration passed. On 2026-12-17, `npm run test:stage3` passed against the local `fa_management_test` database and a mock FusionAuth server, covering tenant validation, a registration-only operator, register/update/unregister writes, retry of failed items, operator revocation, and local and remote audit records. On 2026-12-17 the user ran register, role update, and unregister successfully against the target FusionAuth instance. A live retry of failed items has not been exercised yet.
 
 Add PostgreSQL, worker, in-page confirmation, internal validation snapshots, per-item audit records, bulk register/update/unregister, result downloads, and safe retries.
 
@@ -171,7 +173,7 @@ Test with a disposable multi-tenant FusionAuth instance, including unregistered 
 
 ## 9. Current implementation and deployment inputs
 
-The repository implements Stage 1, the Stage 2 read-only pages, and the Stage 3 registration-job code with Next.js 16.5.2, `jose`, and PostgreSQL. The user verified operator login, tenant listing, and application listing. Read-only API checks passed for user search, cursor pagination, user detail, login reports, login records, and inactive applications. The Stage 2 UI awaits user review. The Stage 3 smoke test passed against a mock FusionAuth server on 2026-12-17; Stage 3 still requires integration testing with disposable users on the target instance before production writes. Stages 4–5 remain planned.
+The repository implements Stage 1, the Stage 2 read-only pages, and the Stage 3 registration-job code with Next.js 16.5.2, `jose`, and PostgreSQL. The user verified operator login, tenant listing, and application listing. Read-only API checks passed for user search, cursor pagination, user detail, login reports, login records, and inactive applications. The Stage 2 UI awaits user review. The Stage 3 smoke test passed against a mock FusionAuth server on 2026-12-17; The user ran register, role update, and unregister successfully against the target instance on 2026-12-17; a live retry of failed items remains. Stages 4–5 remain planned.
 
 The instance URL, operator tenant ID, management application ID and client secret, global API key, session secret, and PostgreSQL URL belong in environment variables. Do not commit secrets. Stage 3 requires registration methods on the API key. The target uses Elasticsearch for user search; its FusionAuth version has not yet been supplied.
 

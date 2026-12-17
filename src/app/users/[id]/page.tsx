@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ManagementShell } from "@/components/management-shell";
+import { EmptyState, LoginMetric, PageHeader, Pagination, SectionCard, StatusBadge } from "@/components/page";
+import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getLoginReport, getUser, listAllApplications, searchLoginRecords } from "@/lib/fusionauth";
 import { listUserAudit } from "@/lib/registration-jobs";
 import { loadWorkspace } from "@/lib/workspace";
@@ -34,7 +37,7 @@ export default async function UserPage({ params, searchParams }: Props) {
   const backHref = fromApplication
     ? `/applications/${encodeURIComponent(fromApplication)}?tenant=${tenant.id}`
     : `/users?tenant=${tenant.id}`;
-  const backLabel = fromApplication ? applicationNames.get(fromApplication) : "Users";
+  const backLabel = (fromApplication ? applicationNames.get(fromApplication) : undefined) ?? "Users";
   const historyUrl = (nextOffset: number) => {
     const params = new URLSearchParams({ tenant: tenant.id, days: String(days), offset: String(nextOffset) });
     if (fromApplication) params.set("fromApp", fromApplication);
@@ -42,38 +45,49 @@ export default async function UserPage({ params, searchParams }: Props) {
   };
 
   return <ManagementShell {...workspace} operatorEmail={workspace.operator.email} section="users">
-    <div className="breadcrumbs"><Link className="breadcrumb-back" href={backHref}>← Back</Link><Link href={backHref}>{backLabel}</Link><span>/</span>{userLabel(user)}</div>
-    <div className="heading-row"><div><p className="eyebrow">USER PROFILE</p><h1>{userLabel(user)}</h1>
-      <p className="subheading">{user.id}</p></div><span className={user.active === false ? "status inactive" : "status"}>{user.active === false ? "Inactive" : "Active"}</span></div>
-    <section className="metric-row"><div className="metric-card"><span>Logins in the last {days} days</span><strong>{login.report.total.toLocaleString()}</strong>
-      <small>{dateTime(login.start.getTime())} to {dateTime(login.end.getTime())}. FusionAuth groups counts in its report time zone.</small></div>
-      <form className="range-form" method="get"><input type="hidden" name="tenant" value={tenant.id} />
-        {fromApplication && <input type="hidden" name="fromApp" value={fromApplication} />}
-        <label htmlFor="days">Report range</label><select id="days" name="days" defaultValue={String(days)}>
-          <option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option>
-        </select><button type="submit">Apply</button></form></section>
-    <section className="panel section-gap"><div className="panel-heading"><div><h2>Application registrations</h2><p>Direct roles assigned to this user.</p></div></div>
-      {user.registrations?.length ? <div className="table-wrap"><table><thead><tr><th>Application</th><th>Direct roles</th><th>Last login</th></tr></thead>
-        <tbody>{user.registrations.map((registration) => <tr key={registration.applicationId}><td><Link className="table-link" href={`/applications/${registration.applicationId}?tenant=${tenant.id}`}>
-          {applicationNames.get(registration.applicationId) ?? registration.applicationId}</Link></td>
-          <td>{registration.roles?.length ? registration.roles.join(", ") : "No direct roles"}</td><td>{dateTime(registration.lastLoginInstant)}</td></tr>)}</tbody></table></div>
-        : <p className="empty">This user has no application registrations.</p>}
-    </section>
-    <section className="panel section-gap"><div className="panel-heading"><div><h2>Login history</h2><p>Retained FusionAuth login records for this user.</p></div></div>
-      {history.records.length ? <div className="table-wrap bounded-list"><table><thead><tr><th>Time</th><th>Application</th><th>IP address</th></tr></thead>
-        <tbody>{history.records.map((record, index) => <tr key={`${record.instant}-${index}`}><td>{dateTime(record.instant)}</td>
-          <td>{applicationNames.get(record.applicationId) ?? record.applicationName ?? record.applicationId}</td><td>{record.ipAddress ?? "—"}</td></tr>)}</tbody></table></div>
-        : <p className="empty">No retained login records on this page.</p>}
-      <div className="pagination"><span>Showing {history.records.length} record{history.records.length === 1 ? "" : "s"} on this page.</span><div>
-        {offset > 0 && <Link href={historyUrl(Math.max(0, offset - 20))}>← Previous</Link>}
-        {history.hasNext && <Link href={historyUrl(offset + 20)}>Next →</Link>}</div></div>
-    </section>
-    <section className="panel section-gap"><div className="panel-heading"><div><h2>Change audit</h2><p>Operations performed through this management plane.</p></div></div>
-      {audit.length ? <div className="table-wrap bounded-list"><table><thead><tr><th>Time</th><th>Operator</th><th>Change</th><th>Outcome</th></tr></thead>
-        <tbody>{audit.map((event) => <tr key={event.id}><td>{dateTime(event.createdAt.getTime())}</td>
-          <td>{event.actorEmail}</td><td>{event.action} · {applicationNames.get(event.applicationId ?? "") ?? event.applicationId}
-            <span className="cell-sub">{event.beforeRoles?.join(", ") || "No roles"} → {event.afterRoles?.join(", ") || "No roles"}</span></td>
-          <td>{event.outcome}<span className="cell-sub">{event.detail}</span></td></tr>)}</tbody></table></div>
-        : <div className="bounded-list"><p className="empty">No management plane changes recorded for this user.</p></div>}</section>
+    <PageHeader backHref={backHref} crumbs={[{ label: backLabel, href: backHref }, { label: userLabel(user) }]}
+      eyebrow="User profile" title={userLabel(user)} description={<span className="font-mono text-xs">{user.id}</span>}
+      aside={<StatusBadge active={user.active !== false} />} />
+    <LoginMetric total={login.report.total} days={days} start={dateTime(login.start.getTime())} end={dateTime(login.end.getTime())}
+      hidden={{ tenant: tenant.id, fromApp: fromApplication }} />
+    <div className="grid gap-6">
+      <SectionCard title="Application registrations" description="Direct roles assigned to this user.">
+        {user.registrations?.length ? <Table>
+          <TableHeader><TableRow><TableHead>Application</TableHead><TableHead>Direct roles</TableHead><TableHead>Last login</TableHead></TableRow></TableHeader>
+          <TableBody>{user.registrations.map((registration) => <TableRow key={registration.applicationId}>
+            <TableCell><Link className="font-medium underline-offset-4 hover:underline" href={`/applications/${registration.applicationId}?tenant=${tenant.id}`}>
+              {applicationNames.get(registration.applicationId) ?? registration.applicationId}</Link></TableCell>
+            <TableCell className="whitespace-normal">{registration.roles?.length ? registration.roles.join(", ") : "No direct roles"}</TableCell>
+            <TableCell>{dateTime(registration.lastLoginInstant)}</TableCell>
+          </TableRow>)}</TableBody>
+        </Table> : <EmptyState>This user has no application registrations.</EmptyState>}
+      </SectionCard>
+      <SectionCard title="Login history" description="Retained FusionAuth login records for this user.">
+        {history.records.length ? <Table containerClassName="max-h-[360px] overflow-y-auto">
+          <TableHeader className="sticky top-0 z-10 bg-card"><TableRow><TableHead>Time</TableHead><TableHead>Application</TableHead><TableHead>IP address</TableHead></TableRow></TableHeader>
+          <TableBody>{history.records.map((record, index) => <TableRow key={`${record.instant}-${index}`}>
+            <TableCell>{dateTime(record.instant)}</TableCell>
+            <TableCell>{applicationNames.get(record.applicationId) ?? record.applicationName ?? record.applicationId}</TableCell>
+            <TableCell className="font-mono text-xs">{record.ipAddress ?? "—"}</TableCell>
+          </TableRow>)}</TableBody>
+        </Table> : <EmptyState>No retained login records on this page.</EmptyState>}
+        <Pagination summary={`Showing ${history.records.length} record${history.records.length === 1 ? "" : "s"} on this page.`}>
+          {offset > 0 && <Button asChild variant="outline" size="sm"><Link href={historyUrl(Math.max(0, offset - 20))}>Previous</Link></Button>}
+          {history.hasNext && <Button asChild variant="outline" size="sm"><Link href={historyUrl(offset + 20)}>Next</Link></Button>}
+        </Pagination>
+      </SectionCard>
+      <SectionCard title="Change audit" description="Operations performed through this management plane.">
+        {audit.length ? <Table containerClassName="max-h-[360px] overflow-y-auto">
+          <TableHeader className="sticky top-0 z-10 bg-card"><TableRow><TableHead>Time</TableHead><TableHead>Operator</TableHead><TableHead>Change</TableHead><TableHead>Outcome</TableHead></TableRow></TableHeader>
+          <TableBody>{audit.map((event) => <TableRow key={event.id}>
+            <TableCell>{dateTime(event.createdAt.getTime())}</TableCell>
+            <TableCell>{event.actorEmail}</TableCell>
+            <TableCell className="whitespace-normal">{event.action} · {applicationNames.get(event.applicationId ?? "") ?? event.applicationId}
+              <div className="text-xs text-muted-foreground">{event.beforeRoles?.join(", ") || "No roles"} → {event.afterRoles?.join(", ") || "No roles"}</div></TableCell>
+            <TableCell className="min-w-48 whitespace-normal">{event.outcome}<div className="text-xs text-muted-foreground">{event.detail}</div></TableCell>
+          </TableRow>)}</TableBody>
+        </Table> : <EmptyState>No management plane changes recorded for this user.</EmptyState>}
+      </SectionCard>
+    </div>
   </ManagementShell>;
 }

@@ -1,7 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Download, RefreshCw, RotateCcw } from "lucide-react";
 import { retryRegistrationJobAction } from "@/app/registration-actions";
 import { ManagementShell } from "@/components/management-shell";
+import { ErrorAlert, JobStatusBadge, PageHeader, SectionCard } from "@/components/page";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getJob } from "@/lib/registration-jobs";
 import { loadWorkspace } from "@/lib/workspace";
 
@@ -19,24 +24,42 @@ export default async function JobPage({ params, searchParams }: Props) {
   const failed = items.filter((item) => item.status === "failed").length;
   const complete = items.filter((item) => ["succeeded", "skipped"].includes(item.status)).length;
   const backHref = `/jobs?tenant=${job.tenantId}`;
+  const summary = [
+    { label: "Application", value: job.applicationId, mono: true },
+    { label: "Requested roles", value: job.roles.join(", ") || "No direct roles" },
+    { label: "Created", value: job.createdAt.toLocaleString() },
+  ];
 
   return <ManagementShell {...workspace} operatorEmail={workspace.operator.email} section="jobs">
-    <div className="breadcrumbs"><Link className="breadcrumb-back" href={backHref}>← Back</Link><Link href={backHref}>Jobs</Link><span>/</span>{job.id}</div>
-    <p className="eyebrow">REGISTRATION JOB</p><h1>{job.operation} · {job.status}</h1>
-    <p className="subheading">{complete} completed or skipped · {failed} failed · {items.length} total targets</p>
-    {query.error && <p className="form-error" role="alert">{query.error}</p>}
-    <div className="preview-summary"><div><strong>Application</strong><span>{job.applicationId}</span></div>
-      <div><strong>Requested roles</strong><span>{job.roles.join(", ") || "No direct roles"}</span></div>
-      <div><strong>Created</strong><span>{job.createdAt.toLocaleString()}</span></div></div>
-    <section className="panel section-gap"><div className="panel-heading"><div><h2>Per-user results</h2><p>Successful items are never repeated by retry.</p></div></div>
-      <div className="table-wrap bounded-list"><table><thead><tr><th>User</th><th>Status</th><th>Result</th><th>Attempts</th></tr></thead><tbody>
-        {items.map((item) => <tr key={item.id}><td>{item.label}<span className="cell-sub">{item.userId}</span></td>
-          <td>{item.status}</td><td>{item.result ?? "Awaiting worker"}{item.remoteAuditError && <span className="cell-sub">Audit: {item.remoteAuditError}</span>}</td>
-          <td>{item.attempts}</td></tr>)}</tbody></table></div></section>
-    <div className="action-row"><Link className="secondary-link" href={`/jobs/${job.id}/results?tenant=${job.tenantId}`}>Download results CSV</Link>
-      <Link className="secondary-link" href={`/jobs/${job.id}?tenant=${job.tenantId}`}>Refresh</Link>
+    <PageHeader backHref={backHref} crumbs={[{ label: "Jobs", href: backHref }, { label: job.id }]}
+      eyebrow="Registration job"
+      title={<span className="flex flex-wrap items-center gap-3"><span className="capitalize">{job.operation}</span><JobStatusBadge status={job.status} /></span>}
+      description={`${complete} completed or skipped · ${failed} failed · ${items.length} total targets`} />
+    {query.error && <ErrorAlert className="mb-6">{query.error}</ErrorAlert>}
+    <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {summary.map((item) => <Card key={item.label} size="sm" className="gap-1 px-4">
+        <span className="text-xs font-medium text-muted-foreground">{item.label}</span>
+        <span className={item.mono ? "font-mono text-xs break-all" : "text-sm break-words"}>{item.value}</span>
+      </Card>)}
+    </div>
+    <SectionCard title="Per-user results" description="Successful items are never repeated by retry.">
+      <Table containerClassName="max-h-[480px] overflow-y-auto">
+        <TableHeader className="sticky top-0 z-10 bg-card"><TableRow><TableHead>User</TableHead><TableHead>Status</TableHead><TableHead>Result</TableHead><TableHead>Attempts</TableHead></TableRow></TableHeader>
+        <TableBody>{items.map((item) => <TableRow key={item.id}>
+          <TableCell><div className="font-medium">{item.label}</div><div className="font-mono text-xs text-muted-foreground">{item.userId}</div></TableCell>
+          <TableCell><JobStatusBadge status={item.status} /></TableCell>
+          <TableCell className="min-w-64 whitespace-normal">{item.result ?? "Awaiting worker"}
+            {item.remoteAuditError && <div className="mt-1 text-xs text-muted-foreground">Audit: {item.remoteAuditError}</div>}</TableCell>
+          <TableCell>{item.attempts}</TableCell>
+        </TableRow>)}</TableBody>
+      </Table>
+    </SectionCard>
+    <div className="mt-6 flex flex-wrap items-center gap-3">
+      <Button asChild variant="outline"><Link href={`/jobs/${job.id}/results?tenant=${job.tenantId}`}><Download />Download results CSV</Link></Button>
+      <Button asChild variant="outline"><Link href={`/jobs/${job.id}?tenant=${job.tenantId}`}><RefreshCw />Refresh</Link></Button>
       {failed > 0 && ["partial", "failed"].includes(job.status) && <form action={retryRegistrationJobAction}>
         <input type="hidden" name="jobId" value={job.id} /><input type="hidden" name="tenantId" value={job.tenantId} />
-        <button type="submit">Retry failed items</button></form>}</div>
+        <Button type="submit"><RotateCcw />Retry failed items</Button></form>}
+    </div>
   </ManagementShell>;
 }

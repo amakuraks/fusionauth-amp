@@ -1,10 +1,10 @@
 import Link from "next/link";
+import { NoticePage } from "@/components/page";
+import { Button } from "@/components/ui/button";
 
 export default function SignedOutPage() {
-  return <main className="centered"><section className="notice">
-    <span className="eyebrow">SIGNED OUT</span>
-    <h1>You are signed out</h1>
-    <p>Your management session has ended.</p>
-    <Link className="primary-link" href="/auth/login">Sign in again</Link>
-  </section></main>;
+  return <NoticePage eyebrow="Signed out" title="You are signed out">
+    <p className="text-sm text-muted-foreground">Your management session has ended.</p>
+    <div><Button asChild><Link href="/auth/login">Sign in again</Link></Button></div>
+  </NoticePage>;
 }

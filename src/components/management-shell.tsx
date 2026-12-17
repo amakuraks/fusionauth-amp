@@ -1,7 +1,7 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
-import { TenantSelect } from "./tenant-select";
+import { AppSidebar } from "./app-sidebar";
 import { DashboardLoadingOverlay } from "./dashboard-loading-overlay";
+import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import type { Tenant } from "@/lib/fusionauth";
 
 type Props = {
@@ -13,26 +13,17 @@ type Props = {
 };
 
 export function ManagementShell({ tenants, selected, operatorEmail, section, children }: Props) {
-  const tenantQuery = selected ? `?tenant=${encodeURIComponent(selected.id)}` : "";
-
-  return <main className="shell">
-    <aside className="sidebar">
-      <div className="brand"><span className="brand-mark">F</span><span>Advanced<br />Management</span></div>
-      <TenantSelect tenants={tenants} selectedId={selected?.id} />
-      <div className="sidebar-section">WORKSPACE</div>
-      <nav aria-label="Main navigation" className="sidebar-nav">
-        <Link className={section === "overview" || section === "applications" ? "nav-current" : "nav-link"} href={`/${tenantQuery}`}>Overview</Link>
-        <Link className={section === "users" ? "nav-current" : "nav-link"} href={`/users${tenantQuery}`}>Users</Link>
-        {process.env.DATABASE_URL && <Link className={section === "jobs" ? "nav-current" : "nav-link"} href={`/jobs${tenantQuery}`}>Jobs</Link>}
-      </nav>
-      <div className="sidebar-bottom"><span className="avatar">{operatorEmail.slice(0, 1).toUpperCase()}</span>
-        <span className="operator-email">{operatorEmail}</span>
-        <form action="/auth/logout" method="post"><button type="submit" className="text-button">Sign out</button></form>
+  return <SidebarProvider>
+    <AppSidebar tenants={tenants} selectedId={selected?.id} operatorEmail={operatorEmail} section={section}
+      showJobs={Boolean(process.env.DATABASE_URL)} />
+    <SidebarInset className="content relative min-w-0">
+      {/* Phones and narrow tablets get a slim bar to open the sidebar drawer. */}
+      <div className="sticky top-0 z-20 flex h-12 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur md:hidden">
+        <SidebarTrigger />
+        <span className="truncate text-sm font-semibold">{selected?.name ?? "Advanced Management"}</span>
       </div>
-    </aside>
-    <div className="content">
-      <header className="topbar"><span>Management plane</span><span className="read-only">{process.env.DATABASE_URL ? "REGISTRATION JOBS · STAGE 3" : "READ ONLY · STAGE 2"}</span></header>
-      <div className="main-content"><DashboardLoadingOverlay />{children}</div>
-    </div>
-  </main>;
+      <DashboardLoadingOverlay />
+      <div className="mx-auto w-full max-w-6xl p-4 sm:p-6 lg:p-8">{children}</div>
+    </SidebarInset>
+  </SidebarProvider>;
 }
