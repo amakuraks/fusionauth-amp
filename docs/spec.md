@@ -1,6 +1,6 @@
 # FusionAuth Advanced Management Plane — Application Specification
 
-**Status:** Active. Stages 1–4 are implemented. Stage 3 register, role update, and unregister succeeded on the target instance; a live retry of failed items remains to be exercised. Stage 4 import, bulk deactivate, and bulk permanent delete succeeded on the target instance.
+**Status:** Active. Stages 1–4 are implemented; Stage 5 release tooling and the runbook are in place, and the release checks on a disposable instance remain. Stage 3 register, role update, and unregister succeeded on the target instance; a live retry of failed items remains to be exercised. Stage 4 import, bulk deactivate, and bulk permanent delete succeeded on the target instance.
 
 This file is the single source of truth for product behavior, security rules, architecture, acceptance criteria, and delivery stages. The README contains setup instructions. Any change to scope or behavior must update this file with the implementation.
 
@@ -171,15 +171,28 @@ Add the XLSX template, row validation, confirmation and import job; bulk deactiv
 
 ### Stage 5 — Hardening and release
 
+**Status:** In progress. Added on 2026-12-17:
+- `docs/runbook.md`: deployment, upgrade, rollback, backup and restore, retention, logs, limits, secret rotation, and a release checklist.
+- `npm run preflight`: read-only checks of configuration, OIDC, FusionAuth version, API key reads, and the database.
+- `GET /api/health`: liveness that reports only PostgreSQL reachability.
+- An hourly retention purge in the worker, controlled by `RETENTION_DAYS` (default 365).
+
+`npm run test:stage5` passed against `fa_management_test`. The release image built, served `/api/health`, and contained no env files.
+
+Remaining for release:
+- Give the API key GET on `/api/system/version`; preflight got 401 there, so the FusionAuth version is not yet recorded.
+- Confirm the licence plan.
+- Run the runbook §10 checks on a disposable instance.
+
 Test with a disposable multi-tenant FusionAuth instance, including unregistered or deregistered operators, expired sessions, partial failures, and retries. Set limits, retention, logs, backup/recovery steps, and secret rotation guidance. Verify production version and licensing.
 
 **Acceptance:** A deployment runbook and tested release candidate are available.
 
 ## 9. Current implementation and deployment inputs
 
-The repository implements Stages 1–4 with Next.js 16.5.2, `jose`, PostgreSQL, Tailwind CSS v4 with shadcn/ui, and `read-excel-file`/`write-excel-file` for workbooks. The user verified operator login, tenant listing, and application listing. Read-only API checks passed for user search, cursor pagination, user detail, login reports, login records, and inactive applications. The Stage 2 UI awaits user review. The Stage 3 smoke test passed against a mock FusionAuth server on 2026-12-17, and the user ran register, role update, and unregister successfully against the target instance the same day; a live retry of failed items remains. The Stage 4 smoke test passed against a mock FusionAuth server on 2026-12-17; the user ran import, deactivate, and permanent delete successfully against the target instance the same day. Stage 5 remains planned.
+The repository implements Stages 1–4 with Next.js 16.5.2, `jose`, PostgreSQL, Tailwind CSS v4 with shadcn/ui, and `read-excel-file`/`write-excel-file` for workbooks. The user verified operator login, tenant listing, and application listing. Read-only API checks passed for user search, cursor pagination, user detail, login reports, login records, and inactive applications. The Stage 2 UI awaits user review. The Stage 3 smoke test passed against a mock FusionAuth server on 2026-12-17, and the user ran register, role update, and unregister successfully against the target instance the same day; a live retry of failed items remains. The Stage 4 smoke test passed against a mock FusionAuth server on 2026-12-17; the user ran import, deactivate, and permanent delete successfully against the target instance the same day. Stage 5 tooling is implemented; its live release checks remain.
 
-The instance URL, operator tenant ID, management application ID and client secret, global API key, session secret, and PostgreSQL URL belong in environment variables. Do not commit secrets. Stage 3 requires registration methods on the API key; Stage 4 also requires `POST /api/user`, `DELETE /api/user`, and `DELETE /api/user/bulk`. Run `npm run db:migrate` again after upgrading to Stage 4. The target uses Elasticsearch for user search; its FusionAuth version has not yet been supplied.
+The instance URL, operator tenant ID, management application ID and client secret, global API key, session secret, and PostgreSQL URL belong in environment variables. Do not commit secrets. Stage 3 requires registration methods on the API key; Stage 4 also requires `POST /api/user`, `DELETE /api/user`, and `DELETE /api/user/bulk`. Run `npm run db:migrate` again after upgrading to Stage 4. Stage 5 adds GET on `/api/system/version` for preflight and the optional `RETENTION_DAYS`. Deployment steps are in `docs/runbook.md`. The target uses Elasticsearch for user search; its FusionAuth version has not yet been supplied.
 
 ## 10. Integration references
 

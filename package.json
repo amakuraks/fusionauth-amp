@@ -9,9 +9,11 @@
     "typecheck": "tsc --noEmit",
     "db:migrate": "node scripts/migrate.mjs",
     "db:check": "node scripts/check-db.mjs",
+    "preflight": "node scripts/preflight.mjs",
     "worker": "tsx src/worker.ts",
     "test:stage3": "tsx scripts/stage3-smoke.ts",
-    "test:stage4": "tsx scripts/stage4-smoke.ts"
+    "test:stage4": "tsx scripts/stage4-smoke.ts",
+    "test:stage5": "tsx scripts/stage5-smoke.ts"
   },
   "dependencies": {
     "@next/env": "16.5.2",

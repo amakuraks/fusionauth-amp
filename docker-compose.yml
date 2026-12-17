@@ -1,0 +1,72 @@
+# Suggested production stack: PostgreSQL, a one-shot migration, the web server, and one worker.
+#
+#   cp .env.example deploy.env      # fill in every value, use HTTPS URLs, add POSTGRES_PASSWORD=<random>
+#   docker compose --env-file deploy.env build
+#   docker compose --env-file deploy.env up -d
+#   docker compose --env-file deploy.env run --rm migrate npm run preflight
+#
+# deploy.env holds secrets: keep it out of git (*.env is ignored) and readable only by the deploy user.
+# DATABASE_URL in deploy.env is ignored here; the stack points the app at its own postgres service.
+# Put a TLS-terminating reverse proxy in front of the web port; APP_URL must be its public https:// URL.
+# See docs/runbook.md for upgrades, backups, and secret rotation.
+
+x-app: &app
+  image: famp:${FAMP_VERSION:-0.1.0}
+  build: .
+  env_file: deploy.env
+  environment:
+    DATABASE_URL: postgresql://famp:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy.env}@postgres:5432/famp
+    NPM_CONFIG_UPDATE_NOTIFIER: "false"
+  init: true
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: famp
+      POSTGRES_DB: famp
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy.env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U famp -d famp"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  # Creates or upgrades the schema, then exits. Safe to rerun; web and worker wait for it.
+  migrate:
+    <<: *app
+    command: ["npm", "run", "db:migrate"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    <<: *app
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    <<: *app
+    command: ["node_modules/.bin/tsx", "src/worker.ts"]
+    # On SIGTERM the worker finishes its current item (FusionAuth calls time out after 20 s) and exits.
+    stop_grace_period: 60s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  postgres-data:

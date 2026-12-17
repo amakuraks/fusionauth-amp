@@ -341,3 +341,27 @@ export async function listUserAudit(tenantId: string, userId: string): Promise<{
     createdAt: row.created_at,
   }));
 }
+
+/** Days to keep finished jobs, their items and audit events. Set with RETENTION_DAYS (default 365). */
+export function retentionDays(): number {
+  const value = process.env.RETENTION_DAYS?.trim() || "365";
+  const days = Number(value);
+  if (!Number.isInteger(days) || days < 1) throw new Error("RETENTION_DAYS must be a whole number of days, at least 1");
+  return days;
+}
+
+/** Deletes finished jobs and audit events older than the retention window, and unconfirmed snapshots a day after they expire. */
+export async function purgeExpiredRecords(days = retentionDays()): Promise<{ jobs: number; auditEvents: number; previews: number }> {
+  return transaction(async (client) => {
+    const cutoff = [`${days} days`];
+    const oldJobs = `SELECT id FROM registration_jobs WHERE status IN ('completed', 'partial', 'failed') AND completed_at < now() - $1::interval`;
+    const audit = await client.query(`DELETE FROM audit_events WHERE created_at < now() - $1::interval OR job_id IN (${oldJobs})`, cutoff);
+    await client.query(`DELETE FROM registration_job_items WHERE job_id IN (${oldJobs})`, cutoff);
+    const jobs = await client.query(`DELETE FROM registration_jobs WHERE id IN (${oldJobs}) RETURNING preview_id`, cutoff);
+    const previews = await client.query(
+      `DELETE FROM registration_previews WHERE id = ANY($1::uuid[]) OR (status = 'open' AND expires_at < now() - interval '1 day')`,
+      [jobs.rows.map((row) => row.preview_id)],
+    );
+    return { jobs: jobs.rowCount ?? 0, auditEvents: audit.rowCount ?? 0, previews: previews.rowCount ?? 0 };
+  });
+}

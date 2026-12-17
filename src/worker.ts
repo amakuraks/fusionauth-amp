@@ -3,7 +3,7 @@ import { getPool, transaction } from "./lib/database";
 import { getConfig } from "./lib/config";
 import { getUser, getUserByEmail, listAllApplications } from "./lib/fusionauth";
 import { createImportedUser, deleteUser, writeRegistration, writeRemoteAudit } from "./lib/fusionauth-writes";
-import type { ImportRow, JobOperation } from "./lib/jobs";
+import { purgeExpiredRecords, retentionDays, type ImportRow, type JobOperation } from "./lib/jobs";
 
 loadEnvConfig(process.cwd());
 
@@ -202,10 +202,29 @@ async function workerLoop(): Promise<void> {
   }
 }
 
+async function purgeLoop(): Promise<void> {
+  let next = 0;
+  while (!stopping) {
+    if (Date.now() >= next) {
+      next = Date.now() + 60 * 60 * 1000;
+      try {
+        const purged = await purgeExpiredRecords();
+        if (purged.jobs || purged.auditEvents || purged.previews) {
+          console.log(`Retention purge removed ${purged.jobs} jobs, ${purged.auditEvents} audit events, ${purged.previews} snapshots`);
+        }
+      } catch (error) {
+        console.error("Retention purge failed", error);
+      }
+    }
+    await pause(1500);
+  }
+}
+
 async function main(): Promise<void> {
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required");
-  console.log("Job worker started");
-  await Promise.all([workerLoop(), workerLoop(), workerLoop()]);
+  getConfig();
+  console.log(`Job worker started; keeping finished jobs and audit events for ${retentionDays()} days`);
+  await Promise.all([workerLoop(), workerLoop(), workerLoop(), purgeLoop()]);
   await getPool().end();
 }
 

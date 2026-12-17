@@ -81,3 +81,12 @@ The Stage 3 code was checked with a local PostgreSQL database and mock FusionAut
 **Import:** On the Users page, choose **Import users**, download the template, fill the `users` sheet, optionally choose an application, and validate. Every row is listed with its spreadsheet row number and outcome. Any error blocks the import; existing emails are skipped. New users get a random password nobody sees and no set-password email, so they sign in after using **Forgot password**. Tenant email verification settings still apply.
 
 `npm run test:stage4` repeats the mock-server check against a local `_test` database. Before using Stage 4 on real data, try import, deactivate, permanent delete, and retry with disposable users in a dedicated tenant.
+
+## Stage 5: release
+
+Follow [`docs/runbook.md`](docs/runbook.md) to deploy, upgrade, back up, and rotate secrets. Before each release:
+
+- `npm run preflight` runs read-only checks of configuration, FusionAuth (version 1.48.0 or newer), the API key, and the database. It needs GET on `/api/system/version` added to the API key.
+- `GET /api/health` is the load balancer liveness check.
+- The worker purges finished jobs and audit events older than `RETENTION_DAYS` (default 365).
+- `npm run test:stage5` checks the purge against a local `_test` database.
